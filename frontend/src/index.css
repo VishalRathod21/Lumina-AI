@@ -1,0 +1,119 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%; /* Pure White */
+    --foreground: 240 10% 3.9%; /* Near Black #09090B */
+
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 3.9%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 3.9%;
+
+    --primary: 240 5.9% 10%; /* Modern Crisp Black #09090B */
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 240 4.8% 95.9%; /* Very Light Gray #F4F4F5 */
+    --secondary-foreground: 240 5.9% 10%;
+
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%; /* Muted Gray #71717A */
+
+    --accent: 240 4.8% 95.9%;
+    --accent-foreground: 240 5.9% 10%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 240 5.9% 90%; /* Crisp Soft Gray Border #E4E4E7 */
+    --input: 240 5.9% 90%;
+    --ring: 240 5.9% 10%;
+
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-2xl: 24px;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased selection:bg-zinc-900 selection:text-white;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: #FFFFFF;
+    color: #09090B;
+  }
+
+  /* Universal focus ring */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [role="button"]:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(9, 9, 11, 0.9);
+    transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@layer components {
+  /* Minimal SaaS Card */
+  .sai-card {
+    @apply rounded-2xl border border-zinc-200/80 bg-white shadow-card transition-all duration-200;
+  }
+
+  .sai-card-interactive {
+    @apply sai-card hover:border-zinc-300 hover:shadow-card-hover hover:-translate-y-0.5 active:translate-y-0;
+  }
+
+  /* Premium Buttons */
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-xl bg-zinc-950 text-white font-medium text-sm px-4 py-2.5 shadow-button-primary hover:bg-zinc-800 active:scale-[0.98] transition-all duration-150 disabled:opacity-40 disabled:pointer-events-none;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 hover:border-zinc-300 text-zinc-900 font-medium text-sm px-4 py-2.5 shadow-subtle active:scale-[0.98] transition-all duration-150 disabled:opacity-40 disabled:pointer-events-none;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center rounded-xl text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 font-medium text-sm px-3.5 py-2 transition-colors disabled:opacity-40 disabled:pointer-events-none;
+  }
+
+  /* Premium Form Field Input */
+  .input-field {
+    @apply w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-950 placeholder:text-zinc-400 transition-all duration-150 focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900 disabled:bg-zinc-50 disabled:cursor-not-allowed;
+  }
+
+  /* Subtle Badge */
+  .badge-neutral {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-700;
+  }
+
+  .badge-dark {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-zinc-950 px-2.5 py-0.5 text-xs font-semibold text-white;
+  }
+}
+
+/* Modern Minimal Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.3);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 113, 122, 0.6);
+}
