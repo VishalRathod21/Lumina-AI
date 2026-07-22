@@ -18,3 +18,7 @@ langgraph
 langchain-google-genai
 rank-bm25
 email-validator
+slowapi
+pytest
+pytest-asyncio
+httpx

@@ -1,13 +1,15 @@
 import json
 import uuid
 import logging
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.core.config import settings
+from app.core.limiter import limiter
 from app.models.user import User
 from app.models.document import Document
 from app.models.chat import ChatMessage
@@ -23,7 +25,9 @@ router = APIRouter()
 
 
 @router.post("/{document_id}", response_model=ChatMessageResponse, status_code=status.HTTP_200_OK)
+@limiter.limit(lambda: settings.LLM_RATE_LIMIT)
 async def send_chat_message(
+    request: Request,
     document_id: str,
     payload: ChatMessageRequest,
     current_user: User = Depends(get_current_user),
@@ -68,15 +72,17 @@ async def send_chat_message(
         )
         return assistant_msg
     except Exception as e:
-        logger.error(f"Error processing chat message: {str(e)}")
+        logger.exception(f"Error processing chat message: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate response: {str(e)}"
+            detail="Failed to generate assistant response. Please try again."
         )
 
 
 @router.post("/{document_id}/stream")
+@limiter.limit(lambda: settings.LLM_RATE_LIMIT)
 async def send_chat_message_stream(
+    request: Request,
     document_id: str,
     payload: ChatMessageRequest,
     current_user: User = Depends(get_current_user),

@@ -1,536 +1,203 @@
-import { useState, useEffect } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import {
-  Search,
-  Filter,
-  Plus,
-  Sparkles,
-  Grid,
-  List,
-  ArrowUpDown,
-  CheckSquare,
-  Square,
-  Eye,
-  Play,
-  Layers,
-  Clock,
-  X,
-  Bookmark,
-  FileDown
+  Search, Upload, BookOpen, Filter,
+  Clock, BarChart3, ChevronRight,
 } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { getDashboard } from '../api/dashboard'
-import { DashboardCourseCard } from '../types'
-import { LoadingState } from '../components/ui/LoadingState'
-import { EmptyState } from '../components/ui/EmptyState'
-import { Button } from '../components/ui/button'
-import { Badge } from '../components/ui/badge'
-import { Input } from '../components/ui/input'
-import { Card } from '../components/ui/card'
-import { Progress } from '../components/ui/progress'
+import type { DashboardCourseCard } from '../types'
+import { formatRelativeTime, getDifficultyColor, cn } from '../lib/utils'
 
-interface LayoutContext {
-  onUploadClick: () => void
+const FILTERS = ['All', 'In Progress', 'Completed', 'Not Started']
+
+const diffLabel = (pct: number) => {
+  if (pct === 0) return 'Not Started'
+  if (pct === 100) return 'Completed'
+  return 'In Progress'
 }
 
-type ViewMode = 'grid' | 'list'
-type SortOption = 'recent' | 'created' | 'progress' | 'title'
-
 export default function LibraryPage() {
-  const { onUploadClick } = useOutletContext<LayoutContext>()
-  const [courses, setCourses] = useState<DashboardCourseCard[]>([])
-  const [loading, setLoading] = useState(true)
-
-  // Filters, Search & View Controls
-  const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all')
-  const [levelFilter, setLevelFilter] = useState<string>('all')
-  const [sortBy, setSortBy] = useState<SortOption>('recent')
-  const [viewMode, setViewMode] = useState<ViewMode>('grid')
-
-  // Selection for Bulk Actions
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
-
-  // Quick Preview Modal State
-  const [previewCourse, setPreviewCourse] = useState<DashboardCourseCard | null>(null)
-
-  const fetchLibrary = async () => {
-    try {
-      setLoading(true)
-      const res = await getDashboard()
-      setCourses(res.all_courses || [])
-    } catch (err) {
-      console.error('Failed to load course library:', err)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [courses, setCourses]   = useState<DashboardCourseCard[]>([])
+  const [filter, setFilter]     = useState('All')
+  const [query, setQuery]       = useState('')
+  const [loading, setLoading]   = useState(true)
 
   useEffect(() => {
-    fetchLibrary()
+    getDashboard()
+      .then(d => setCourses(d.all_courses))
+      .catch(console.error)
+      .finally(() => setLoading(false))
   }, [])
 
-  // Filtering Logic
-  const filtered = courses.filter((c) => {
-    const titleMatch = c.title.toLowerCase().includes(query.toLowerCase())
-    const descMatch = c.description.toLowerCase().includes(query.toLowerCase())
-    const matchesQuery = titleMatch || descMatch
-
-    const matchesStatus =
-      statusFilter === 'all' ||
-      (statusFilter === 'in_progress' && (c.completion_percentage || 0) < 100) ||
-      (statusFilter === 'completed' && (c.completion_percentage || 0) === 100)
-
-    const matchesLevel =
-      levelFilter === 'all' || (c.difficulty_level || 'Intermediate').toLowerCase() === levelFilter.toLowerCase()
-
-    return matchesQuery && matchesStatus && matchesLevel
+  const filtered = courses.filter(c => {
+    const matchesQuery = c.title.toLowerCase().includes(query.toLowerCase()) ||
+      c.description.toLowerCase().includes(query.toLowerCase())
+    const status = diffLabel(c.completion_percentage)
+    const matchesFilter = filter === 'All' || status === filter
+    return matchesQuery && matchesFilter
   })
-
-  // Sorting Logic
-  const sortedCourses = [...filtered].sort((a, b) => {
-    if (sortBy === 'progress') {
-      return (b.completion_percentage || 0) - (a.completion_percentage || 0)
-    }
-    if (sortBy === 'title') {
-      return a.title.localeCompare(b.title)
-    }
-    if (sortBy === 'created') {
-      return new Date((b as any).created_at || '').getTime() - new Date((a as any).created_at || '').getTime()
-    }
-    // Default: 'recent'
-    return new Date((b as any).updated_at || (b as any).created_at || '').getTime() - new Date((a as any).updated_at || (a as any).created_at || '').getTime()
-  })
-
-  // Bulk Selection Handlers
-  const toggleSelectCourse = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    )
-  }
-
-  const toggleSelectAll = () => {
-    if (selectedIds.length === sortedCourses.length) {
-      setSelectedIds([])
-    } else {
-      setSelectedIds(sortedCourses.map((c) => c.course_id))
-    }
-  }
 
   return (
-    <div className="space-y-8 font-sans text-xs">
-      
-      {/* 1. Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-zinc-200/80 pb-6">
-        <div className="space-y-2">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 font-sans text-[var(--text-primary)] space-y-8">
+      {/* Header */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pb-4 border-b border-[var(--border)]"
+      >
+        <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="gap-1 bg-zinc-100 text-zinc-900 border-zinc-200">
-              <Sparkles className="h-3 w-3" />
-              <span>Knowledge Base Repository</span>
-            </Badge>
-            <span className="text-zinc-400">•</span>
-            <span className="text-xs font-mono text-zinc-500">{courses.length} Courses Synthesized</span>
+            <BookOpen className="w-5 h-5 text-[var(--accent)]" />
+            <span className="mono-label text-[11px] text-[var(--text-faint)]">KNOWLEDGE REPOSITORY</span>
           </div>
-
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-zinc-950 flex items-center gap-3">
-            <span>Knowledge Library</span>
+          <h1 className="font-sans text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+            Library
           </h1>
-
-          <p className="text-xs sm:text-sm text-zinc-500 max-w-2xl leading-relaxed font-normal">
-            Browse, search, and manage all your synthesized AI masterclasses, active recall decks, and chapter syllabi.
+          <p className="font-reading text-sm text-[var(--text-secondary)]">
+            Your centralized course collection — {courses.length} {courses.length === 1 ? 'document course' : 'document courses'}
           </p>
         </div>
+        <Link to="/workspace" className="btn-primary btn-primary-sm gap-2 shrink-0">
+          <Upload className="w-4 h-4 text-black" />
+          <span>Add Document</span>
+        </Link>
+      </motion.div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <Button onClick={onUploadClick} size="default" className="gap-2 font-semibold shadow-subtle">
-            <Plus className="h-4 w-4" />
-            <span>Synthesize New PDF</span>
-          </Button>
+      {/* Search & Filter Controls */}
+      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        {/* Search input */}
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-faint)]" />
+          <input
+            id="library-search"
+            type="text"
+            placeholder="Search courses or topics..."
+            className="w-full pl-9 pr-4 py-2 rounded-md bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:border-[var(--border-focus)] outline-none transition-colors"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+          />
+        </div>
+
+        {/* Filter Badges */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Filter className="w-3.5 h-3.5 text-[var(--text-faint)] mr-1" />
+          {FILTERS.map(f => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={cn(
+                'pill cursor-pointer transition-colors text-[10.5px]',
+                filter === f ? 'pill-accent font-semibold' : 'hover:border-[var(--border-strong)]'
+              )}
+            >
+              {f}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* 2. Control Toolbar (Search, Filter, Sort, Grid/List Toggle) */}
-      <Card className="p-4 space-y-4 shadow-subtle bg-white">
-        <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
-          
-          {/* Search Input */}
-          <div className="relative w-full lg:w-96">
-            <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-zinc-400" />
-            <Input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by title, topic, or key concept..."
-              className="pl-10 h-9 text-xs"
+      {/* Course Grid */}
+      {loading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3, 4, 5, 6].map(i => <div key={i} className="h-44 rounded-xl skeleton" />)}
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="bento-card p-16 text-center flex flex-col items-center justify-center space-y-4">
+          <BookOpen className="w-10 h-10 text-[var(--text-faint)]" />
+          <div className="space-y-1">
+            <h3 className="font-sans text-base font-bold text-[var(--text-primary)]">
+              {courses.length === 0 ? 'No courses in library' : 'No matching courses found'}
+            </h3>
+            <p className="font-reading text-xs text-[var(--text-secondary)] max-w-sm">
+              {courses.length === 0
+                ? 'Upload your first PDF document to build an AI-structured course.'
+                : 'Try adjusting your search keywords or active status filter.'}
+            </p>
+          </div>
+          {courses.length === 0 && (
+            <Link to="/workspace" className="btn-primary btn-primary-sm gap-2">
+              <Upload className="w-4 h-4 text-black" />
+              <span>Upload PDF</span>
+            </Link>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map((course, i) => (
+            <CourseCard key={course.course_id} course={course} index={i} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CourseCard({ course, index }: { course: DashboardCourseCard; index: number }) {
+  const status = diffLabel(course.completion_percentage)
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, delay: index * 0.04 }}
+    >
+      <Link
+        to={`/courses/${course.course_id}`}
+        className="bento-card group flex flex-col justify-between p-5 h-full space-y-4 hover:-translate-y-[1px] transition-all cursor-pointer"
+      >
+        <div className="space-y-3">
+          {/* Top Progress Track */}
+          <div className="h-1 w-full rounded-full bg-[var(--surface-3)] overflow-hidden">
+            <motion.div
+              className="h-full bg-[var(--accent)] rounded-full"
+              initial={{ width: 0 }}
+              animate={{ width: `${course.completion_percentage}%` }}
+              transition={{ duration: 0.6, delay: 0.2 + index * 0.03 }}
             />
           </div>
 
-          {/* Filter Pills & Controls */}
-          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-between lg:justify-end">
-            
-            {/* Status Filter Tabs */}
-            <div className="flex items-center gap-1 bg-zinc-100 p-1 rounded-xl text-xs">
-              {(['all', 'in_progress', 'completed'] as const).map((st) => (
-                <button
-                  key={st}
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1 rounded-lg font-medium capitalize transition-all ${
-                    statusFilter === st
-                      ? 'bg-white text-zinc-950 font-semibold shadow-subtle'
-                      : 'text-zinc-600 hover:text-zinc-950'
-                  }`}
-                >
-                  {st.replace('_', ' ')}
-                </button>
-              ))}
+          <div className="space-y-1">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="font-sans text-sm font-bold text-[var(--text-primary)] leading-snug line-clamp-1 group-hover:text-[var(--accent)] transition-colors">
+                {course.title}
+              </h3>
+              <ChevronRight className="w-4 h-4 text-[var(--text-faint)] group-hover:text-[var(--text-primary)] shrink-0 transition-colors" />
             </div>
-
-            {/* Level Filter */}
-            <div className="flex items-center gap-1.5 text-xs">
-              <Filter className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-              <select
-                value={levelFilter}
-                onChange={(e) => setLevelFilter(e.target.value)}
-                className="h-9 px-3 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-900 text-xs font-medium focus:outline-none focus:border-zinc-400"
-              >
-                <option value="all">All Levels</option>
-                <option value="beginner">Beginner</option>
-                <option value="intermediate">Intermediate</option>
-                <option value="advanced">Advanced</option>
-              </select>
-            </div>
-
-            {/* Sort Dropdown */}
-            <div className="flex items-center gap-1.5 text-xs">
-              <ArrowUpDown className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="h-9 px-3 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-900 text-xs font-medium focus:outline-none focus:border-zinc-400"
-              >
-                <option value="recent">Recently Opened</option>
-                <option value="created">Date Created</option>
-                <option value="progress">Completion %</option>
-                <option value="title">Title A-Z</option>
-              </select>
-            </div>
-
-            {/* View Mode Toggle */}
-            <div className="flex items-center gap-1 bg-zinc-100 p-1 rounded-xl">
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-lg transition-all ${
-                  viewMode === 'grid' ? 'bg-white text-zinc-950 shadow-subtle' : 'text-zinc-400 hover:text-zinc-950'
-                }`}
-                title="Grid View"
-              >
-                <Grid className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded-lg transition-all ${
-                  viewMode === 'list' ? 'bg-white text-zinc-950 shadow-subtle' : 'text-zinc-400 hover:text-zinc-950'
-                }`}
-                title="List View"
-              >
-                <List className="h-4 w-4" />
-              </button>
-            </div>
-
+            <p className="font-reading text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+              {course.description}
+            </p>
           </div>
         </div>
-      </Card>
 
-      {/* 3. Bulk Actions Floating Bar (Visible when courses selected) */}
-      <AnimatePresence>
-        {selectedIds.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            className="p-3.5 rounded-2xl bg-zinc-950 text-white shadow-modal flex items-center justify-between gap-4 font-sans text-xs"
-          >
-            <div className="flex items-center gap-3">
-              <button onClick={toggleSelectAll} className="flex items-center gap-2 font-semibold text-zinc-300 hover:text-white">
-                <CheckSquare className="h-4 w-4 text-emerald-400" />
-                <span>{selectedIds.length} Selected</span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="secondary" className="gap-1.5 text-xs bg-white/10 text-white border-white/20 hover:bg-white/20">
-                <FileDown className="h-3.5 w-3.5" />
-                <span>Export PDF</span>
-              </Button>
-              <Button size="sm" variant="secondary" className="gap-1.5 text-xs bg-white/10 text-white border-white/20 hover:bg-white/20">
-                <Bookmark className="h-3.5 w-3.5" />
-                <span>Pin</span>
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setSelectedIds([])}
-                className="text-zinc-400 hover:text-white"
-              >
-                Clear
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* 4. Course Grid or List Display */}
-      {loading ? (
-        <LoadingState message="Fetching course library..." />
-      ) : sortedCourses.length === 0 ? (
-        <EmptyState
-          title="No Knowledge Bases Found"
-          description={
-            query
-              ? `No courses matched your query "${query}".`
-              : "Your knowledge library is currently empty. Upload your first PDF to generate an interactive masterclass."
-          }
-          actionLabel="Synthesize PDF Document"
-          onAction={onUploadClick}
-        />
-      ) : viewMode === 'grid' ? (
-        /* GRID VIEW */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {sortedCourses.map((course) => {
-            const isSelected = selectedIds.includes(course.course_id)
-            const progress = course.completion_percentage || 0
-
-            return (
-              <Card
-                key={course.course_id}
-                className={`p-6 flex flex-col justify-between border transition-all duration-200 relative group ${
-                  isSelected ? 'border-zinc-950 bg-zinc-50/80 shadow-modal' : 'border-zinc-200/80 bg-white hover:border-zinc-300 hover:shadow-card-hover'
-                }`}
-              >
-                <div className="space-y-4">
-                  {/* Card Header & Checkbox */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Badge variant="secondary" className="bg-zinc-100 text-zinc-900 border-zinc-200 font-medium">
-                        {(course as any).topic || 'AI Synthesis'}
-                      </Badge>
-                      <Badge variant="outline" className="text-zinc-500 font-normal">
-                        {course.difficulty_level || 'Intermediate'}
-                      </Badge>
-                    </div>
-
-                    <button
-                      onClick={(e) => toggleSelectCourse(course.course_id, e)}
-                      className="text-zinc-400 hover:text-zinc-950 p-1"
-                    >
-                      {isSelected ? <CheckSquare className="h-4 w-4 text-zinc-950" /> : <Square className="h-4 w-4" />}
-                    </button>
-                  </div>
-
-                  {/* Course Title & Description */}
-                  <div className="space-y-1.5">
-                    <h3 className="text-base font-bold text-zinc-950 tracking-tight line-clamp-2 leading-snug">
-                      {course.title}
-                    </h3>
-                    <p className="text-xs text-zinc-500 line-clamp-2 leading-relaxed">
-                      {course.description || 'Synthesized masterclass with structured markdown chapters and active recall tools.'}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Card Footer Info */}
-                <div className="space-y-4 pt-4 mt-4 border-t border-zinc-100">
-                  <div className="flex items-center justify-between text-[11px] text-zinc-500 font-mono">
-                    <span className="flex items-center gap-1">
-                      <Layers className="h-3.5 w-3.5 text-zinc-400" />
-                      {(course as any).total_chapters || (course as any).module_count || 4} Modules
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 text-zinc-400" />
-                      {(course as any).estimated_hours || 2}h Est.
-                    </span>
-                  </div>
-
-                  {/* Progress Meter */}
-                  <div className="space-y-1">
-                    <div className="flex justify-between items-center text-[11px] font-semibold">
-                      <span className="text-zinc-500">Progress</span>
-                      <span className="text-zinc-950 font-mono">{Math.round(progress)}%</span>
-                    </div>
-                    <Progress value={progress} className="h-1.5" />
-                  </div>
-
-                  {/* Quick Action Buttons */}
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setPreviewCourse(course)}
-                      className="gap-1.5 text-xs text-zinc-600 hover:text-zinc-950"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      <span>Preview</span>
-                    </Button>
-
-                    <Link to={`/courses/${course.course_id}`}>
-                      <Button size="sm" className="gap-1.5 font-semibold text-xs shadow-subtle">
-                        <Play className="h-3.5 w-3.5 fill-white" />
-                        <span>Resume</span>
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
-              </Card>
-            )
-          })}
-        </div>
-      ) : (
-        /* LIST VIEW */
-        <div className="space-y-3">
-          {sortedCourses.map((course) => {
-            const isSelected = selectedIds.includes(course.course_id)
-            const progress = course.completion_percentage || 0
-
-            return (
-              <Card
-                key={course.course_id}
-                className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border transition-all ${
-                  isSelected ? 'border-zinc-950 bg-zinc-50' : 'border-zinc-200/80 bg-white hover:border-zinc-300'
-                }`}
-              >
-                <div className="flex items-center gap-4 truncate">
-                  <button
-                    onClick={(e) => toggleSelectCourse(course.course_id, e)}
-                    className="text-zinc-400 hover:text-zinc-950 shrink-0"
-                  >
-                    {isSelected ? <CheckSquare className="h-4 w-4 text-zinc-950" /> : <Square className="h-4 w-4" />}
-                  </button>
-
-                  <div className="space-y-1 truncate">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-bold text-sm text-zinc-950 truncate">{course.title}</h3>
-                      <Badge variant="secondary" className="text-[10px] bg-zinc-100 border-zinc-200">
-                        {(course as any).topic || 'AI Course'}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-zinc-500 truncate max-w-xl">{course.description}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between sm:justify-end gap-6 shrink-0 pt-2 sm:pt-0 border-t sm:border-0 border-zinc-100">
-                  <div className="w-28 space-y-1 text-right font-mono text-[11px]">
-                    <div className="text-zinc-950 font-bold">{progress}% Complete</div>
-                    <Progress value={progress} className="h-1" />
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setPreviewCourse(course)}
-                      className="text-xs text-zinc-600"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                    </Button>
-                    <Link to={`/courses/${course.course_id}`}>
-                      <Button size="sm" className="gap-1 font-semibold text-xs">
-                        <Play className="h-3.5 w-3.5 fill-white" />
-                        <span>Resume</span>
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
-              </Card>
-            )
-          })}
-        </div>
-      )}
-
-      {/* 5. Quick Course Preview Modal */}
-      <AnimatePresence>
-        {previewCourse && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/50 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="w-full max-w-2xl rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8 shadow-modal space-y-6 text-xs"
-            >
-              {/* Header */}
-              <div className="flex items-start justify-between gap-4 border-b border-zinc-100 pb-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="secondary">{(previewCourse as any).topic || 'Masterclass'}</Badge>
-                    <Badge variant="outline">{previewCourse.difficulty_level || 'Intermediate'}</Badge>
-                  </div>
-                  <h3 className="text-xl font-bold text-zinc-950">{previewCourse.title}</h3>
-                </div>
-
-                <button
-                  onClick={() => setPreviewCourse(null)}
-                  className="p-1.5 rounded-xl text-zinc-400 hover:bg-zinc-100 hover:text-zinc-950"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              {/* Course Description & Stats */}
-              <div className="space-y-4">
-                <p className="text-xs text-zinc-600 leading-relaxed bg-zinc-50 p-4 rounded-2xl border border-zinc-200/80">
-                  {previewCourse.description}
-                </p>
-
-                <div className="grid grid-cols-3 gap-3 text-center">
-                  <div className="p-3 rounded-2xl border border-zinc-200 bg-white">
-                    <div className="text-base font-black text-zinc-950">{(previewCourse as any).total_chapters || (previewCourse as any).module_count || 4}</div>
-                    <div className="text-[10px] text-zinc-500 font-mono">Chapters</div>
-                  </div>
-                  <div className="p-3 rounded-2xl border border-zinc-200 bg-white">
-                    <div className="text-base font-black text-zinc-950">12</div>
-                    <div className="text-[10px] text-zinc-500 font-mono">Flashcards</div>
-                  </div>
-                  <div className="p-3 rounded-2xl border border-zinc-200 bg-white">
-                    <div className="text-base font-black text-zinc-950">{previewCourse.completion_percentage || 0}%</div>
-                    <div className="text-[10px] text-zinc-500 font-mono">Completed</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Sample Syllabus Preview */}
-              <div className="space-y-2">
-                <span className="font-bold text-zinc-950">Syllabus Breakdown:</span>
-                <div className="space-y-1.5">
-                  {[
-                    { title: 'Module 1: Fundamental Principles & Core Formula Derivation', duration: '15m' },
-                    { title: 'Module 2: Architectural Components & Vector Projections', duration: '20m' },
-                    { title: 'Module 3: Active Recall Quiz & Key Takeaways', duration: '10m' }
-                  ].map((m, idx) => (
-                    <div key={idx} className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200/80 flex justify-between text-[11px]">
-                      <span className="font-medium text-zinc-900">{m.title}</span>
-                      <span className="font-mono text-zinc-400">{m.duration}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-100">
-                <Button variant="ghost" onClick={() => setPreviewCourse(null)}>
-                  Close
-                </Button>
-                <Link to={`/courses/${previewCourse.course_id}`}>
-                  <Button className="gap-2 font-semibold">
-                    <Play className="h-4 w-4 fill-white" />
-                    <span>Open Masterclass Workspace</span>
-                  </Button>
-                </Link>
-              </div>
-            </motion.div>
+        {/* Card Footer Meta */}
+        <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between font-mono text-[10.5px]">
+          <div className="flex items-center gap-1.5">
+            <span className={cn('pill text-[10px]', getDifficultyColor(course.difficulty_level))}>
+              {course.difficulty_level}
+            </span>
+            {status === 'Completed' && (
+              <span className="pill pill-success text-[10px]">✓ DONE</span>
+            )}
           </div>
-        )}
-      </AnimatePresence>
 
-    </div>
+          <div className="flex items-center gap-3 text-[var(--text-faint)]">
+            {course.quiz_average_score !== null && (
+              <span className="flex items-center gap-1">
+                <BarChart3 className="w-3 h-3 text-[var(--accent)]" />
+                {course.quiz_average_score?.toFixed(0)}%
+              </span>
+            )}
+            {course.last_accessed && (
+              <span className="flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                {formatRelativeTime(course.last_accessed)}
+              </span>
+            )}
+          </div>
+        </div>
+      </Link>
+    </motion.div>
   )
 }

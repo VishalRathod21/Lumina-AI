@@ -1,41 +1,30 @@
 import { create } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
-import { User } from '../types'
+import { persist } from 'zustand/middleware'
+import type { User } from '../types'
 
 interface AuthState {
   user: User | null
   token: string | null
   isAuthenticated: boolean
-  login: (token: string, user: User) => void
-  logout: () => void
-  setUser: (user: User) => void
-}
-
-const DEFAULT_DEMO_USER: User = {
-  id: '00000000-0000-0000-0000-000000000001',
-  email: 'demo@lumina.ai',
-  name: 'Demo Learner',
+  setAuth: (user: User, token: string) => void
+  clearAuth: () => void
 }
 
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
-      user: DEFAULT_DEMO_USER,
-      token: 'demo-token-bypass',
-      isAuthenticated: true,
-      login: (token: string, user: User) => {
-        set({ token, user, isAuthenticated: true })
+      user: null,
+      token: null,
+      isAuthenticated: false,
+      setAuth: (user, token) => {
+        localStorage.setItem('token', token)
+        set({ user, token, isAuthenticated: true })
       },
-      logout: () => {
-        set({ token: 'demo-token-bypass', user: DEFAULT_DEMO_USER, isAuthenticated: true })
-      },
-      setUser: (user: User) => {
-        set({ user })
+      clearAuth: () => {
+        localStorage.removeItem('token')
+        set({ user: null, token: null, isAuthenticated: false })
       },
     }),
-    {
-      name: 'lumina-auth-storage',
-      storage: createJSONStorage(() => localStorage),
-    }
+    { name: 'lumina-auth' }
   )
 )

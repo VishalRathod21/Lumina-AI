@@ -1,385 +1,341 @@
-import { useState, useEffect } from 'react'
-import {
-  HelpCircle,
-  Loader2,
-  CheckCircle2,
-  XCircle,
-  RotateCcw,
-  X,
-  ChevronLeft,
-  ChevronRight,
-  Send,
-  Calendar,
-  Sparkles,
-  AlertCircle
-} from 'lucide-react'
-import {
-  generateQuiz,
-  submitQuiz,
-  getQuizAttempts
-} from '../api/quiz'
-import {
-  QuizQuestion,
-  QuizSubmitResponse,
-  QuizAttemptItem
-} from '../types'
-import { Button } from './ui/button'
-import { Badge } from './ui/badge'
+import { useState, useEffect, useCallback } from 'react'
+import { motion } from 'framer-motion'
+import { X, CheckCircle2, ChevronRight, ChevronLeft } from 'lucide-react'
+import { generateQuiz, submitQuiz, getQuizAttempts } from '../api/quiz'
+import type { QuizQuestion, QuizAttemptItem, QuizSubmitResponse } from '../types'
 
 interface QuizModalProps {
   chapterId: string
-  chapterTitle: string
-  isOpen: boolean
+  chapterTitle?: string
   onClose: () => void
 }
 
-type QuizView = 'initial' | 'loading' | 'active' | 'submitting' | 'results'
+type Mode = 'attempts' | 'loading' | 'active' | 'submitting' | 'results' | 'error'
 
-export default function QuizModal({
-  chapterId,
-  chapterTitle,
-  isOpen,
-  onClose
-}: QuizModalProps) {
-  const [view, setView] = useState<QuizView>('initial')
-  const [attempts, setAttempts] = useState<QuizAttemptItem[]>([])
-  const [loadingAttempts, setLoadingAttempts] = useState(true)
+export default function QuizModal({ chapterId, chapterTitle, onClose }: QuizModalProps) {
+  const [mode, setMode]               = useState<Mode>('attempts')
+  const [attempts, setAttempts]       = useState<QuizAttemptItem[]>([])
+  const [questions, setQuestions]     = useState<QuizQuestion[]>([])
+  const [attemptId, setAttemptId]     = useState<string | null>(null)
+  const [currentIndex, setCurrentIndex] = useState(0)
+  const [answers, setAnswers]         = useState<Record<string, string>>({})
+  const [results, setResults]         = useState<QuizSubmitResponse | null>(null)
+  const [errorMsg, setErrorMsg]       = useState<string | null>(null)
 
-  const [attemptId, setAttemptId] = useState<string>('')
-  const [questions, setQuestions] = useState<QuizQuestion[]>([])
-  const [currentIndex, setCurrentIndex] = useState<number>(0)
-  const [answers, setAnswers] = useState<Record<string, string>>({})
-
-  const [quizResults, setQuizResults] = useState<QuizSubmitResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
+  // Check attempts on mount
   useEffect(() => {
-    if (isOpen && chapterId) {
-      loadAttempts()
-      setView('initial')
-      setError(null)
-    }
-  }, [isOpen, chapterId])
+    getQuizAttempts(chapterId)
+      .then(list => {
+        if (list && list.length > 0) {
+          setAttempts(list)
+          setMode('attempts')
+        } else {
+          startNewQuiz()
+        }
+      })
+      .catch(() => startNewQuiz())
+  }, [chapterId])
 
-  const loadAttempts = async () => {
+  const startNewQuiz = useCallback(async () => {
+    setMode('loading')
+    setErrorMsg(null)
+    setAnswers({})
+    setCurrentIndex(0)
+    setResults(null)
     try {
-      setLoadingAttempts(true)
-      const data = await getQuizAttempts(chapterId)
-      setAttempts(data || [])
-    } catch (err) {
-      console.error('Failed to load past attempts:', err)
-    } finally {
-      setLoadingAttempts(false)
+      const res = await generateQuiz(chapterId)
+      setAttemptId(res.attempt_id)
+      setQuestions(res.questions || [])
+      setMode('active')
+    } catch (e: any) {
+      setErrorMsg(e?.response?.data?.detail ?? e?.message ?? 'Failed to generate quiz.')
+      setMode('error')
     }
+  }, [chapterId])
+
+  const handleAnswerSelect = (questionId: string, val: string) => {
+    setAnswers(prev => ({ ...prev, [questionId]: val }))
   }
 
-  const handleStartQuiz = async () => {
+  const handleSubmit = async () => {
+    if (!attemptId) return
+    setMode('submitting')
+    setErrorMsg(null)
     try {
-      setView('loading')
-      setError(null)
-      const data = await generateQuiz(chapterId)
-      setAttemptId(data.attempt_id)
-      setQuestions(data.questions || [])
-      setCurrentIndex(0)
-      setAnswers({})
-      setView('active')
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to generate quiz. Please try again.')
-      setView('initial')
-    }
-  }
-
-  const handleAnswerChange = (qId: string, val: string) => {
-    setAnswers((prev) => ({ ...prev, [qId]: val }))
-  }
-
-  const handleSubmitQuiz = async () => {
-    try {
-      setView('submitting')
-      setError(null)
       const res = await submitQuiz(attemptId, answers)
-      setQuizResults(res)
-      setView('results')
-      loadAttempts()
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to submit quiz. Please try again.')
-      setView('active')
+      setResults(res)
+      setMode('results')
+    } catch (e: any) {
+      setErrorMsg(e?.response?.data?.detail ?? e?.message ?? 'Failed to submit quiz.')
+      setMode('error')
     }
   }
-
-  if (!isOpen) return null
 
   const currentQ = questions[currentIndex]
-  const isLastQuestion = currentIndex === questions.length - 1
-  const answeredCount = Object.keys(answers).filter((k) => answers[k]?.trim()).length
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 backdrop-blur-sm p-4">
-      <div className="bg-white border border-zinc-200 w-full max-w-2xl rounded-3xl shadow-modal flex flex-col overflow-hidden font-sans">
-        
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.95 }}
+        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-xl bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-[0_24px_48px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col max-h-[85dvh]"
+      >
         {/* Header */}
-        <div className="p-5 border-b border-zinc-100 flex items-center justify-between bg-zinc-50/50">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-zinc-950 text-white flex items-center justify-center shadow-sm">
-              <HelpCircle className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="font-bold text-base sm:text-lg text-zinc-950 truncate max-w-xs sm:max-w-md">
-                Chapter Evaluation: {chapterTitle}
-              </h2>
-              <p className="text-xs text-zinc-500">Active Recall Assessment</p>
-            </div>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)] bg-[var(--surface-2)] shrink-0">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" />
+            <span className="font-sans text-xs font-bold text-[var(--text-primary)]">
+              CHAPTER QUIZ {chapterTitle ? `— ${chapterTitle.toUpperCase()}` : ''}
+            </span>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl text-zinc-400 hover:bg-zinc-100 hover:text-zinc-950 transition-colors"
+            className="p-1 rounded-md text-[var(--text-faint)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-3)] transition-colors"
           >
-            <X className="h-5 w-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 max-h-[80vh]">
-          {error && (
-            <div className="p-4 text-xs bg-red-50 text-red-700 rounded-2xl border border-red-200 flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{error}</span>
+        <div className="p-6 overflow-y-auto flex-1 flex flex-col justify-between">
+          {/* Mode 1: Loading */}
+          {(mode === 'loading' || mode === 'submitting') && (
+            <div className="flex flex-col items-center justify-center my-auto space-y-4 py-16 text-center">
+              <div className="w-6 h-6 border-2 border-[var(--border)] border-t-[var(--accent)] rounded-full animate-spin" />
+              <p className="font-mono text-xs text-[var(--text-faint)]">
+                {mode === 'submitting' ? 'Scoring quiz submission...' : 'Generating quiz questions...'}
+              </p>
             </div>
           )}
 
-          {/* INITIAL VIEW */}
-          {view === 'initial' && (
+          {/* Mode 2: Error */}
+          {mode === 'error' && (
+            <div className="flex flex-col items-center justify-center my-auto space-y-4 py-12 text-center">
+              <p className="font-reading text-xs text-[var(--error)]">{errorMsg}</p>
+              <button onClick={startNewQuiz} className="btn-outline btn-primary-sm">
+                Try Again
+              </button>
+            </div>
+          )}
+
+          {/* Mode 3: Previous Attempts List */}
+          {mode === 'attempts' && (
             <div className="space-y-6">
-              <div className="p-8 rounded-3xl bg-zinc-50 border border-zinc-200/80 text-center space-y-4 shadow-subtle">
-                <div className="h-12 w-12 rounded-2xl bg-white border border-zinc-200 text-zinc-950 flex items-center justify-center mx-auto shadow-subtle">
-                  <Sparkles className="h-6 w-6" />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-xl font-bold text-zinc-950">
-                    Ready to test your comprehension?
-                  </h3>
-                  <p className="text-xs text-zinc-500 max-w-md mx-auto leading-relaxed">
-                    Take an AI-synthesized active recall quiz tailored specifically to this chapter's key learning points.
-                  </p>
-                </div>
-                <Button onClick={handleStartQuiz} className="gap-2 mx-auto">
-                  <Sparkles className="h-4 w-4" />
-                  <span>Start New Quiz</span>
-                </Button>
-              </div>
-
-              <div className="space-y-3">
-                <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-zinc-400" />
-                  Previous Quiz Attempts
-                </h4>
-
-                {loadingAttempts ? (
-                  <div className="flex items-center justify-center p-6 text-zinc-400 text-xs gap-2">
-                    <Loader2 className="h-4 w-4 animate-spin text-zinc-950" />
-                    <span>Loading past attempts...</span>
-                  </div>
-                ) : attempts.length === 0 ? (
-                  <p className="text-xs text-zinc-400 italic p-4 text-center border border-dashed border-zinc-200 rounded-2xl">
-                    No previous quiz attempts recorded for this chapter yet.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {attempts.map((att) => (
-                      <div
-                        key={att.id}
-                        className="flex items-center justify-between p-3.5 bg-zinc-50 rounded-2xl border border-zinc-200 text-xs font-sans"
-                      >
-                        <div className="flex items-center gap-2 text-zinc-600">
-                          <Calendar className="h-3.5 w-3.5 text-zinc-400" />
-                          <span>{new Date(att.created_at).toLocaleDateString()} at {new Date(att.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                        </div>
-                        <div className="flex items-center gap-2 font-mono">
-                          <span className="text-zinc-500">Score:</span>
-                          <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${att.score >= 70 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
-                            {att.score}%
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* LOADING STATE */}
-          {(view === 'loading' || view === 'submitting') && (
-            <div className="flex flex-col items-center justify-center py-16 space-y-4 text-center">
-              <Loader2 className="h-8 w-8 text-zinc-950 animate-spin" />
-              <div className="space-y-1">
-                <h3 className="text-lg font-bold text-zinc-950">
-                  {view === 'loading' ? 'Generating Quiz Questions...' : 'Evaluating Answers...'}
+              <div>
+                <span className="mono-label text-[10px] text-[var(--text-faint)] block mb-1">
+                  PAST QUIZ ATTEMPTS
+                </span>
+                <h3 className="font-sans text-lg font-bold text-[var(--text-primary)]">
+                  Quiz History
                 </h3>
-                <p className="text-xs text-zinc-500">
-                  {view === 'loading'
-                    ? 'Synthesizing adaptive active recall questions from your course content.'
-                    : 'Calculating score and generating detailed explanations.'}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* ACTIVE QUIZ VIEW */}
-          {view === 'active' && currentQ && (
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <div className="flex justify-between items-center text-xs text-zinc-500">
-                  <span className="font-semibold text-zinc-950">Question {currentIndex + 1} of {questions.length}</span>
-                  <span>{answeredCount} of {questions.length} answered</span>
-                </div>
-                <div className="h-1.5 w-full bg-zinc-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-zinc-950 transition-all duration-300" style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }} />
-                </div>
               </div>
 
-              <div className="p-6 rounded-3xl border border-zinc-200 bg-white space-y-4 shadow-subtle">
-                <Badge variant="secondary" className="bg-zinc-100 text-zinc-900 border-zinc-200">
-                  {currentQ.type || 'MCQ'}
-                </Badge>
-                <h3 className="text-lg font-bold text-zinc-950 leading-snug">
-                  {currentQ.question}
-                </h3>
-
-                {currentQ.options && currentQ.options.length > 0 && (
-                  <div className="space-y-2.5 pt-2">
-                    {currentQ.options.map((opt, idx) => {
-                      const isSelected = answers[currentQ.id] === opt
-                      return (
-                        <button
-                          key={idx}
-                          onClick={() => handleAnswerChange(currentQ.id, opt)}
-                          className={`w-full flex items-center gap-3 p-4 rounded-2xl border text-xs font-sans text-left transition-all ${
-                            isSelected
-                              ? 'border-zinc-950 bg-zinc-950 text-white font-semibold shadow-sm'
-                              : 'border-zinc-200 bg-white text-zinc-950 hover:bg-zinc-50'
-                          }`}
-                        >
-                          <div className={`h-5 w-5 rounded-full border flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                            isSelected ? 'border-white bg-white text-zinc-950' : 'border-zinc-300 text-zinc-500'
-                          }`}>
-                            {isSelected ? '✓' : String.fromCharCode(65 + idx)}
-                          </div>
-                          <span className="leading-snug">{opt}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between pt-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
-                  disabled={currentIndex === 0}
-                  className="gap-1"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                  <span>Previous</span>
-                </Button>
-
-                {isLastQuestion ? (
-                  <Button
-                    onClick={handleSubmitQuiz}
-                    disabled={answeredCount === 0}
-                    className="gap-2"
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {attempts.map((att, i) => (
+                  <div
+                    key={att.id || i}
+                    className="flex items-center justify-between p-3 rounded-lg bg-[var(--surface-2)] border border-[var(--border)]"
                   >
-                    <Send className="h-4 w-4" />
-                    <span>Submit Quiz</span>
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={() => setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1))}
-                    className="gap-1"
-                  >
-                    <span>Next</span>
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* RESULTS VIEW */}
-          {view === 'results' && quizResults && (
-            <div className="space-y-6">
-              <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-zinc-50 border border-zinc-200 text-center space-y-3">
-                <div className={`h-20 w-20 rounded-2xl flex items-center justify-center text-3xl font-black font-mono shadow-sm ${quizResults.score >= 70 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
-                  {quizResults.score}%
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-xl font-bold text-zinc-950">
-                    {quizResults.score >= 70 ? 'Mastery Achieved!' : 'Keep Learning!'}
-                  </h3>
-                  <p className="text-xs text-zinc-500">
-                    You scored {quizResults.score}% on chapter "{chapterTitle}". Review breakdown below.
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Detailed Feedback</h4>
-
-                {quizResults.results.map((res, idx) => (
-                  <div key={idx} className={`p-4 rounded-2xl border space-y-2 text-xs font-sans ${res.is_correct ? 'border-emerald-200 bg-emerald-50/50' : 'border-red-200 bg-red-50/50'}`}>
-                    <div className="flex items-start gap-2.5">
-                      {res.is_correct ? (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
-                      ) : (
-                        <XCircle className="h-4 w-4 text-red-600 mt-0.5 shrink-0" />
-                      )}
-                      <h5 className="font-bold text-zinc-950 text-sm">
-                        {idx + 1}. {res.question}
-                      </h5>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-white border border-zinc-200 space-y-1">
-                      <div>
-                        <span className="text-zinc-500 font-medium">Your Answer: </span>
-                        <span className={`font-bold ${res.is_correct ? 'text-emerald-700' : 'text-red-700'}`}>
-                          {res.submitted_answer}
-                        </span>
-                      </div>
-                      {!res.is_correct && (
-                        <div>
-                          <span className="text-zinc-500 font-medium">Correct Answer: </span>
-                          <span className="font-bold text-emerald-700">{res.correct_answer}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <p className="text-zinc-600 leading-relaxed pt-1">
-                      <strong className="text-zinc-950">Explanation: </strong>
-                      {res.explanation}
-                    </p>
+                    <span className="font-mono text-xs text-[var(--text-secondary)]">
+                      {att.created_at ? new Date(att.created_at).toLocaleDateString() : `Attempt #${i + 1}`}
+                    </span>
+                    <span className="font-mono text-xs font-semibold text-[var(--accent)]">
+                      Score: {att.score}%
+                    </span>
                   </div>
                 ))}
               </div>
 
-              <div className="flex items-center justify-between pt-4 border-t border-zinc-100">
-                <Button
-                  variant="secondary"
-                  onClick={handleStartQuiz}
-                  className="gap-2"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  <span>Retake Quiz</span>
-                </Button>
+              <div className="pt-4 flex justify-end gap-3">
+                <button onClick={onClose} className="btn-outline btn-primary-sm">
+                  Close
+                </button>
+                <button onClick={startNewQuiz} className="btn-primary btn-primary-sm">
+                  Start New Quiz
+                </button>
+              </div>
+            </div>
+          )}
 
-                <Button onClick={onClose}>
-                  Done
-                </Button>
+          {/* Mode 4: Active Question Flow */}
+          {mode === 'active' && currentQ && (
+            <div className="space-y-6 flex-1 flex flex-col justify-between">
+              <div>
+                {/* Progress Header */}
+                <div className="flex items-center justify-between mb-4 border-b border-[var(--border)] pb-3">
+                  <span className="mono-label text-[11px] text-[var(--text-faint)]">
+                    QUESTION {currentIndex + 1} / {questions.length}
+                  </span>
+                  <span className="pill text-[10px] uppercase font-mono">
+                    {currentQ.type || 'mcq'}
+                  </span>
+                </div>
+
+                {/* Question Text */}
+                <h3 className="font-sans text-base sm:text-lg font-semibold text-[var(--text-primary)] mb-6 leading-snug">
+                  {currentQ.question}
+                </h3>
+
+                {/* Question Inputs */}
+                <div className="space-y-2.5">
+                  {/* MCQ Options */}
+                  {(!currentQ.type || currentQ.type === 'mcq') && (
+                    currentQ.options?.map((opt, i) => {
+                      const isSelected = answers[currentQ.id] === opt
+                      return (
+                        <button
+                          key={i}
+                          onClick={() => handleAnswerSelect(currentQ.id, opt)}
+                          className={`w-full text-left p-3.5 rounded-lg border text-xs sm:text-sm transition-all flex items-center justify-between ${
+                            isSelected
+                              ? 'border-[var(--border-focus)] bg-[var(--accent-dim)] text-[var(--text-primary)] font-medium'
+                              : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span>{opt}</span>
+                          <div className={`w-4 h-4 rounded-full border flex items-center justify-center text-[10px] ${
+                            isSelected ? 'border-[var(--accent)] bg-[var(--accent)] text-black font-bold' : 'border-[var(--border-strong)]'
+                          }`}>
+                            {isSelected && '✓'}
+                          </div>
+                        </button>
+                      )
+                    })
+                  )}
+
+                  {/* True / False Buttons */}
+                  {currentQ.type === 'true_false' && (
+                    <div className="grid grid-cols-2 gap-3 pt-2">
+                      {['True', 'False'].map((tf) => {
+                        const isSelected = answers[currentQ.id]?.toLowerCase() === tf.toLowerCase()
+                        return (
+                          <button
+                            key={tf}
+                            onClick={() => handleAnswerSelect(currentQ.id, tf)}
+                            className={`py-4 rounded-lg border text-center font-sans font-semibold text-sm transition-all ${
+                              isSelected
+                                ? 'border-[var(--border-focus)] bg-[var(--accent-dim)] text-[var(--text-primary)]'
+                                : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                            }`}
+                          >
+                            {tf}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                  {/* Short Answer Input */}
+                  {currentQ.type === 'short_answer' && (
+                    <textarea
+                      rows={3}
+                      className="w-full p-3 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] text-xs text-[var(--text-primary)] focus:border-[var(--border-focus)] outline-none resize-none font-reading"
+                      placeholder="Type your answer here..."
+                      value={answers[currentQ.id] || ''}
+                      onChange={e => handleAnswerSelect(currentQ.id, e.target.value)}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Navigation Controls */}
+              <div className="pt-6 border-t border-[var(--border)] flex items-center justify-between">
+                <button
+                  disabled={currentIndex === 0}
+                  onClick={() => setCurrentIndex(i => i - 1)}
+                  className="btn-outline btn-primary-sm gap-1 text-xs disabled:opacity-30"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Previous</span>
+                </button>
+
+                {currentIndex < questions.length - 1 ? (
+                  <button
+                    onClick={() => setCurrentIndex(i => i + 1)}
+                    className="btn-primary btn-primary-sm gap-1 text-xs"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="w-4 h-4 text-black" />
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleSubmit}
+                    className="btn-primary btn-primary-sm gap-1.5 text-xs"
+                  >
+                    <span>Submit Quiz</span>
+                    <CheckCircle2 className="w-4 h-4 text-black" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Mode 5: Results Screen */}
+          {mode === 'results' && results && (
+            <div className="space-y-6">
+              {/* Score Header */}
+              <div className="text-center py-4 bg-[var(--surface-2)] border border-[var(--border)] rounded-xl space-y-1">
+                <span className="mono-label text-[10px] text-[var(--text-faint)]">QUIZ RESULT</span>
+                <div className="font-sans text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">
+                  {results.score} / {results.total}
+                </div>
+                <p className="font-mono text-xs text-[var(--accent)] font-semibold">
+                  {Math.round((results.score / results.total) * 100)}% SCORE
+                </p>
+              </div>
+
+              {/* Question Breakdown */}
+              <div className="space-y-3">
+                <span className="mono-label text-[10px] text-[var(--text-faint)] block">BREAKDOWN</span>
+                {results.results?.map((res, i) => (
+                  <div
+                    key={res.question_id || i}
+                    className={`p-3.5 rounded-lg bg-[var(--surface-2)] space-y-2 ${
+                      res.is_correct
+                        ? 'border-l-2 border-[var(--success)] border-y border-r border-[var(--border)]'
+                        : 'border-l-2 border-[var(--error)] border-y border-r border-[var(--border)]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-sans text-xs font-semibold text-[var(--text-primary)]">
+                        {i + 1}. {res.question}
+                      </p>
+                      <span className={`font-mono text-xs font-bold ${res.is_correct ? 'text-[var(--success)]' : 'text-[var(--error)]'}`}>
+                        {res.is_correct ? '+' : '-'}
+                      </span>
+                    </div>
+
+                    <div className="font-mono text-[11px] space-y-0.5">
+                      <p className="text-[var(--text-secondary)]">Your Answer: <span className="text-[var(--text-primary)]">{res.submitted_answer || 'None'}</span></p>
+                      {!res.is_correct && (
+                        <p className="text-[var(--accent)]">Correct: {res.correct_answer}</p>
+                      )}
+                    </div>
+
+                    {res.explanation && (
+                      <p className="font-reading text-[11px] text-[var(--text-faint)] pt-1 border-t border-[var(--border)]">
+                        {res.explanation}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Results Action Bar */}
+              <div className="pt-4 flex justify-end gap-3 border-t border-[var(--border)]">
+                <button onClick={onClose} className="btn-outline btn-primary-sm">
+                  Close
+                </button>
+                <button onClick={startNewQuiz} className="btn-primary btn-primary-sm">
+                  Retake Quiz
+                </button>
               </div>
             </div>
           )}
         </div>
-      </div>
+      </motion.div>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import os
+import re
 import uuid
 import logging
 from typing import List
@@ -104,9 +105,26 @@ async def upload_document(
 
     doc_id = str(uuid.uuid4())
     original_name = file.filename if file.filename else "document.pdf"
-    safe_filename = original_name.replace(" ", "_")
+    
+    # 1. Strip directory components (prevents path traversal)
+    clean_name = os.path.basename(original_name)
+    base, ext = os.path.splitext(clean_name)
+    
+    # 2. Restrict base filename characters to alphanumeric, dash, and underscore
+    safe_base = re.sub(r'[^a-zA-Z0-9_-]', '', base.replace(" ", "_"))
+    if not safe_base:
+        safe_base = "document"
+    
+    safe_filename = f"{safe_base}.pdf"
     saved_filename = f"{doc_id}_{safe_filename}"
-    file_path = os.path.join(user_upload_dir, saved_filename)
+    file_path = os.path.abspath(os.path.join(user_upload_dir, saved_filename))
+
+    # 3. Guarantee destination is strictly inside user_upload_dir
+    if not file_path.startswith(os.path.abspath(user_upload_dir) + os.sep):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid file path sequence detected in uploaded filename."
+        )
 
     with open(file_path, "wb") as f:
         f.write(contents)

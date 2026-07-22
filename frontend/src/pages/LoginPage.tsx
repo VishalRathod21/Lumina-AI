@@ -1,190 +1,143 @@
-import React, { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AlertCircle, ArrowRight, Loader2, Zap, Target, ShieldCheck } from 'lucide-react'
-import { motion } from 'framer-motion'
-import { login as loginApi } from '../api/auth'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Eye, EyeOff, ArrowRight } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
-import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import Navbar from '../components/Navbar'
+import { login } from '../api/auth'
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('')
+  const [email, setEmail]       = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
-
+  const [showPw, setShowPw]     = useState(false)
+  const [loading, setLoading]   = useState(false)
+  const [error, setError]       = useState('')
+  const setAuth = useAuthStore((s) => s.setAuth)
   const navigate = useNavigate()
-  const { login: setAuth } = useAuthStore()
 
-  useEffect(() => {
-    document.title = 'Sign In | Lumina AI'
-  }, [])
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    setError(null)
+    setError('')
     setLoading(true)
-
     try {
-      const data = await loginApi({ email, password })
-      setAuth(data.access_token, data.user)
+      const res = await login(email, password)
+      setAuth(res.user, res.access_token)
       navigate('/dashboard')
     } catch (err: any) {
-      if (err.response?.status === 401) {
-        setError('Invalid email or password. Please check your credentials.')
-      } else if (err.response?.data?.detail) {
-        setError(err.response.data.detail)
-      } else {
-        setError('Login failed. Please check your network connection.')
-      }
+      setError(err?.response?.data?.detail ?? 'Invalid credentials. Please try again.')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-zinc-950 font-sans selection:bg-zinc-900 selection:text-white">
-      <Navbar />
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-2">
-      {/* Branded Left Panel */}
-      <div className="relative flex flex-col justify-between bg-zinc-50 p-8 lg:p-12 border-b lg:border-b-0 lg:border-r border-zinc-200/80">
-        
-        {/* Header */}
-        <Link to="/" className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-xl bg-zinc-950 text-white flex items-center justify-center font-bold text-sm shadow-sm">
-            ✦
-          </div>
-          <span className="text-lg font-bold tracking-tight text-zinc-950">
-            Lumina AI
-          </span>
-        </Link>
-
-        {/* Hero Copy */}
-        <div className="my-auto py-12 space-y-6 max-w-lg">
-          <motion.h1 
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-zinc-950 leading-[1.12]"
-          >
-            Turn raw documents into <span className="underline decoration-zinc-300 underline-offset-4">active recall masterclasses</span>.
-          </motion.h1>
-          
-          <p className="text-sm text-zinc-500 leading-relaxed font-normal">
-            Upload textbooks, research papers, or PDFs and let our multi-agent AI engine synthesize structured interactive courses with 3D flashcards and quizzes.
+    <div className="min-h-dvh flex items-center justify-center p-4 bg-black font-sans text-[var(--text-primary)]">
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-[400px] space-y-6"
+      >
+        {/* Header Logo & Title */}
+        <div className="text-center space-y-3">
+          <Link to="/" className="inline-flex items-center gap-2 group">
+            <div className="w-5 h-5 rounded-[5px] bg-[#FAFAFA] transition-transform duration-150 group-hover:scale-105" />
+            <span className="font-sans text-base font-bold text-[#FAFAFA] tracking-tight">
+              Lumina
+            </span>
+          </Link>
+          <h1 className="font-sans text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+            Welcome back
+          </h1>
+          <p className="text-xs font-reading text-[var(--text-secondary)]">
+            Enter your credentials to access your course workspace
           </p>
-
-          <div className="pt-2 space-y-3.5 text-xs font-medium text-zinc-700">
-            <div className="flex items-center gap-3">
-              <div className="h-7 w-7 rounded-lg bg-zinc-200/70 text-zinc-950 flex items-center justify-center shrink-0">
-                <Zap className="h-4 w-4" />
-              </div>
-              <span>Multi-agent course breakdown & syllabus planning</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="h-7 w-7 rounded-lg bg-zinc-200/70 text-zinc-950 flex items-center justify-center shrink-0">
-                <Target className="h-4 w-4" />
-              </div>
-              <span>Active recall quizzes, 3D flashcards, & telemetry</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="h-7 w-7 rounded-lg bg-zinc-200/70 text-zinc-950 flex items-center justify-center shrink-0">
-                <ShieldCheck className="h-4 w-4" />
-              </div>
-              <span>Document RAG assistant grounded strictly in your PDF</span>
-            </div>
-          </div>
         </div>
 
-        {/* Footer info */}
-        <div className="text-xs text-zinc-400 font-medium">
-          Lumina AI 3.0 • Autonomous Learning System
-        </div>
-      </div>
-
-      {/* Form Right Surface */}
-      <div className="flex items-center justify-center p-6 sm:p-12 lg:p-16 bg-white">
-        <motion.div 
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="w-full max-w-md space-y-8"
-        >
-          <div className="space-y-2 text-center lg:text-left">
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
-              Welcome back
-            </h2>
-            <p className="text-xs text-zinc-500">
-              Enter your credentials to access your Lumina AI workspace.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
+        {/* Card */}
+        <div className="bento-card p-6 space-y-5 bg-[var(--surface)] border border-[var(--border)] rounded-xl">
+          <AnimatePresence mode="wait">
             {error && (
-              <div className="flex items-start gap-2.5 p-3.5 text-xs text-red-700 bg-red-50 rounded-2xl border border-red-200 font-medium">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                <span className="leading-relaxed">{error}</span>
-              </div>
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                className="p-3 rounded-md border border-[rgba(248,81,73,0.25)] bg-[rgba(248,81,73,0.1)] text-[var(--error)] text-xs font-medium"
+              >
+                {error}
+              </motion.div>
             )}
+          </AnimatePresence>
 
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                Email Address
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="mono-label text-[11px] text-[var(--text-secondary)] block">
+                Email address
               </label>
-              <Input
+              <input
+                id="login-email"
                 type="email"
-                placeholder="name@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
                 autoComplete="email"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                Password
-              </label>
-              <Input
-                type="password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
                 required
-                autoComplete="current-password"
+                className="w-full px-3 py-2.5 rounded-md bg-[var(--surface-2)] border border-[var(--border)] text-sm text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:border-[var(--border-focus)] outline-none transition-colors"
+                placeholder="name@company.com"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
               />
             </div>
 
-            <Button
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="mono-label text-[11px] text-[var(--text-secondary)] block">
+                  Password
+                </label>
+              </div>
+              <div className="relative">
+                <input
+                  id="login-password"
+                  type={showPw ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  className="w-full px-3 py-2.5 pr-10 rounded-md bg-[var(--surface-2)] border border-[var(--border)] text-sm text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:border-[var(--border-focus)] outline-none transition-colors"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw(!showPw)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-faint)] hover:text-[var(--text-primary)] transition-colors"
+                >
+                  {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              id="login-submit"
               type="submit"
               disabled={loading}
-              size="lg"
-              className="w-full font-semibold gap-2"
+              className="btn-primary w-full py-2.5 text-sm font-semibold mt-2"
             >
               {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin text-white" />
-                  <span>Signing in...</span>
-                </>
+                <div className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
               ) : (
                 <>
                   <span>Sign In</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="w-4 h-4 text-black" />
                 </>
               )}
-            </Button>
+            </button>
           </form>
+        </div>
 
-          <div className="text-center text-xs text-zinc-500 pt-4 border-t border-zinc-100">
-            Don't have an account?{' '}
-            <Link to="/signup" className="font-bold text-zinc-950 hover:underline">
-              Create one now
-            </Link>
-          </div>
-        </motion.div>
-      </div>
-      </div>
+        {/* Footer */}
+        <p className="text-center font-mono text-xs text-[var(--text-faint)]">
+          Don't have an account?{' '}
+          <Link to="/signup" className="text-[var(--accent)] hover:underline font-semibold">
+            Create one
+          </Link>
+        </p>
+      </motion.div>
     </div>
   )
 }

@@ -66,15 +66,16 @@ async def generate_flashcards(
 
     # 2. LLM Generation fallback if takeaways are sparse
     lessons_ctx = "\n".join([
-        f"- {l.title}: {', '.join(l.key_takeaways or [])}"
+        f"- {l.title}: Takeaways ({', '.join(l.key_takeaways or [])}) | Content snippet: {' '.join((l.content or '').split()[:150])}"
         for l in chapter.lessons
-    ])
+    ]) if chapter.lessons else chapter.summary
 
-    system_prompt = "Flashcard creator. Return ONLY valid JSON. No markdown."
-    user_prompt = f"""Chapter: {chapter.title}
-Lessons: {lessons_ctx}
-Generate {count} flashcards as JSON:
-{{"flashcards":[{{"front":"question","back":"answer","difficulty":"easy|medium|hard"}}]}}"""
+    from app.core.prompts import PROMPTS
+    system_prompt, user_prompt, _ = PROMPTS["flashcards"].format(
+        chapter_title=chapter.title,
+        lessons_ctx=lessons_ctx[:4000],
+        count=count
+    )
 
     raw = await call_llm(user_prompt, system_prompt=system_prompt, preferred_provider=LLMProvider.GEMINI, json_mode=True, task="flashcard")
     parsed = safe_json_parse(raw)

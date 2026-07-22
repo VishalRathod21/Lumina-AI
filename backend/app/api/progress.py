@@ -30,13 +30,17 @@ async def update_lesson_progress(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    # Verify lesson exists and get course_id via chapter relation
+    # Verify lesson exists and belongs to a course owned by current_user
     lesson_res = await db.execute(
-        select(Lesson).where(Lesson.id == lesson_id).options(selectinload(Lesson.chapter))
+        select(Lesson)
+        .join(Chapter, Lesson.chapter_id == Chapter.id)
+        .join(Course, Chapter.course_id == Course.id)
+        .where(Lesson.id == lesson_id, Course.user_id == current_user.id)
+        .options(selectinload(Lesson.chapter))
     )
     lesson = lesson_res.scalars().first()
     if not lesson:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found or access denied.")
 
     course_id = lesson.chapter.course_id if (lesson.chapter and hasattr(lesson.chapter, 'course_id')) else None
 

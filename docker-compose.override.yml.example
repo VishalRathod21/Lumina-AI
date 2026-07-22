@@ -1,0 +1,20 @@
+# ==============================================================================
+# WARNING: FOR LOCAL DEVELOPMENT ONLY
+# DO NOT COPY OR USE THIS OVERRIDE CONFIGURATION IN PRODUCTION DEPLOYMENTS.
+# This file exposes raw backend ports and sets development mode environment flags.
+# ==============================================================================
+# Example docker-compose.override.yml for local development
+version: '3.8'
+
+services:
+  backend:
+    ports:
+      - "8000:8000"
+    environment:
+      ENVIRONMENT: development
+      GEMINI_API_KEY: "your-gemini-api-key-here"
+      GROQ_API_KEY: "your-groq-api-key-here"
+
+  frontend:
+    ports:
+      - "3000:80"

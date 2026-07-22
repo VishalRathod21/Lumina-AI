@@ -180,3 +180,36 @@ export interface SearchResponse {
   query: string
   results: SearchResultItem[]
 }
+
+export interface Flashcard {
+  id: string
+  front: string
+  back: string
+  difficulty?: string
+}
+
+export interface MindmapRoot {
+  id: string
+  label: string
+}
+
+export interface MindmapNode {
+  id: string
+  label: string
+  parent_id: string
+  level: number
+  description?: string
+}
+
+export interface MindmapCrossLink {
+  from_id: string
+  to_id: string
+  relationship: string
+}
+
+export interface MindmapResponse {
+  root: MindmapRoot
+  nodes: MindmapNode[]
+  cross_links?: MindmapCrossLink[]
+}
+

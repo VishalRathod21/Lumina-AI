@@ -1,11 +1,11 @@
 import asyncio
 import logging
-from typing import Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, status, WebSocket, WebSocketDisconnect
+from typing import Dict, Any, Optional
+from fastapi import APIRouter, Depends, HTTPException, status, WebSocket, WebSocketDisconnect, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_user_from_token
 from app.core.database import get_db
 from app.models.user import User
 from app.models.document import Document
@@ -105,14 +105,29 @@ async def cancel_job(job_id: str, current_user: User = Depends(get_current_user)
 
 
 @router.websocket("/ws/{job_id}")
-async def websocket_job_progress(websocket: WebSocket, job_id: str):
-    await websocket.accept()
-    job = await job_manager.get_job(job_id)
-    if not job:
-        await websocket.send_json({"event": "error", "message": "Job not found"})
-        await websocket.close()
+async def websocket_job_progress(
+    websocket: WebSocket,
+    job_id: str,
+    token: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db)
+):
+    # 1. Validate JWT token from query parameter
+    if not token:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Missing token")
         return
 
+    current_user = await get_user_from_token(token, db)
+    if not current_user:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Unauthorized")
+        return
+
+    # 2. Verify Job existence & user ownership
+    job = await job_manager.get_job(job_id)
+    if not job or job.user_id != current_user.id:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Job not found or access denied")
+        return
+
+    await websocket.accept()
     queue = job.subscribe()
     try:
         # Send initial state

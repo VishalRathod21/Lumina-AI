@@ -1,345 +1,197 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import {
-  Clock,
-  Award,
-  Flame,
-  TrendingUp,
-  Brain,
-  Activity,
-  BarChart2,
-  Sparkles,
-  Zap,
-  Target,
-  AlertTriangle,
-  ArrowUpRight,
-  Layers,
-  ChevronRight
+  TrendingUp, BookOpen, Clock, Target, Award, Zap, ArrowRight,
 } from 'lucide-react'
 import { getDashboard } from '../api/dashboard'
-import { DashboardResponse } from '../types'
-import { LoadingState } from '../components/ui/LoadingState'
-import { Card } from '../components/ui/card'
-import { Badge } from '../components/ui/badge'
-import { Progress } from '../components/ui/progress'
-import { Button } from '../components/ui/button'
+import type { DashboardStats } from '../types'
+import { formatDuration } from '../lib/utils'
+
+function Ring({ value, max, color, label, sub }: {
+  value: number; max: number; color: string; label: string; sub: string
+}) {
+  const pct = Math.min(value / max, 1)
+  const r = 38
+  const circ = 2 * Math.PI * r
+  const offset = circ * (1 - pct)
+
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <div className="relative w-24 h-24">
+        <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="6" />
+          <motion.circle
+            cx="50" cy="50" r={r}
+            fill="none"
+            stroke={color}
+            strokeWidth="6"
+            strokeLinecap="round"
+            strokeDasharray={circ}
+            initial={{ strokeDashoffset: circ }}
+            animate={{ strokeDashoffset: offset }}
+            transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="font-sans text-xl font-bold text-[var(--text-primary)]">{value}</span>
+          <span className="font-mono text-[9px] text-[var(--text-faint)] uppercase">{sub}</span>
+        </div>
+      </div>
+      <span className="mono-label text-[10.5px] text-[var(--text-secondary)]">{label}</span>
+    </div>
+  )
+}
 
 export default function AnalyticsPage() {
-  const [data, setData] = useState<DashboardResponse | null>(null)
+  const [stats, setStats] = useState<DashboardStats | null>(null)
   const [loading, setLoading] = useState(true)
-  const [selectedTimeframe, setSelectedTimeframe] = useState<'week' | 'month' | 'all'>('week')
 
   useEffect(() => {
-    document.title = 'Learning Telemetry | Lumina AI'
-    fetchData()
+    getDashboard()
+      .then(d => { setStats(d.stats); setLoading(false) })
+      .catch(() => setLoading(false))
   }, [])
 
-  const fetchData = async () => {
-    try {
-      setLoading(true)
-      const res = await getDashboard()
-      setData(res)
-    } catch (err) {
-      console.error('Failed to load analytics', err)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const stats = data?.stats || {
-    total_courses: 3,
-    total_lessons_completed: 18,
-    total_time_spent_hours: 14.8,
-    average_quiz_score: 92,
-    current_streak_days: 5
-  }
-
-  // Weekly study hours data (Mon - Sun)
-  const weeklyActivity = [
-    { day: 'Mon', hours: 2.1, target: 2.0, completed: true },
-    { day: 'Tue', hours: 3.4, target: 2.0, completed: true },
-    { day: 'Wed', hours: 1.8, target: 2.0, completed: false },
-    { day: 'Thu', hours: 2.9, target: 2.0, completed: true },
-    { day: 'Fri', hours: 4.2, target: 2.0, completed: true },
-    { day: 'Sat', hours: 0.8, target: 1.5, completed: false },
-    { day: 'Sun', hours: 2.4, target: 1.5, completed: true }
-  ]
-
-  const maxHours = Math.max(...weeklyActivity.map((d) => d.hours))
-
-  // Concept Retention Breakdown
-  const conceptTelemetry = [
-    { concept: 'Self-Attention Mechanisms', category: 'Core Concept', accuracy: 96, recallScore: 94, status: 'Mastered' },
-    { concept: 'Scaled Dot-Product Formula', category: 'Math Derivation', accuracy: 68, recallScore: 62, status: 'Review Needed' },
-    { concept: 'Multi-Head Attention Projections', category: 'Architecture', accuracy: 88, recallScore: 85, status: 'Proficient' },
-    { concept: 'Positional Sinusoidal Embeddings', category: 'Sequence Encoding', accuracy: 91, recallScore: 90, status: 'Mastered' },
-    { concept: 'Encoder-Decoder Layer Normalization', category: 'Sublayer', accuracy: 74, recallScore: 71, status: 'In Progress' }
+  const insights = [
+    {
+      icon: BookOpen,
+      title: 'Total Courses',
+      value: stats?.total_courses ?? 0,
+      desc: 'Documents structured into interactive curricula',
+    },
+    {
+      icon: Target,
+      title: 'Lessons Completed',
+      value: stats?.total_lessons_completed ?? 0,
+      desc: 'Individual modules finished across all courses',
+    },
+    {
+      icon: Clock,
+      title: 'Time Invested',
+      value: stats ? formatDuration(stats.total_time_spent_hours) : '—',
+      desc: 'Total active reading and tutoring time',
+    },
+    {
+      icon: Zap,
+      title: 'Day Streak',
+      value: stats?.current_streak_days ?? 0,
+      desc: 'Consecutive days actively learning',
+    },
   ]
 
   return (
-    <div className="space-y-10 font-sans text-xs">
-      
-      {/* 1. Telemetry Header & Timeframe Switcher */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-zinc-200/80 pb-6">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="gap-1 bg-zinc-950 text-white border-zinc-950">
-              <Activity className="h-3 w-3 text-emerald-400" />
-              <span>Retention Telemetry</span>
-            </Badge>
-            <span className="text-zinc-400">•</span>
-            <span className="text-xs font-mono text-zinc-500">Updated Real-Time</span>
-          </div>
-
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-zinc-950 flex items-center gap-3">
-            <span>Learning Insights & Velocity</span>
-          </h1>
-
-          <p className="text-xs sm:text-sm text-zinc-500 max-w-2xl leading-relaxed font-normal">
-            Real-time measurement of memory retention, active recall accuracy, study velocity, and concept mastery curves.
-          </p>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 font-sans text-[var(--text-primary)] space-y-8">
+      {/* Header */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="space-y-1 pb-4 border-b border-[var(--border)]"
+      >
+        <div className="flex items-center gap-2">
+          <TrendingUp className="w-5 h-5 text-[var(--accent)]" />
+          <span className="mono-label text-[11px] text-[var(--text-faint)]">PERFORMANCE INSIGHTS</span>
         </div>
+        <h1 className="font-sans text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+          Learning Intelligence
+        </h1>
+        <p className="font-reading text-sm text-[var(--text-secondary)]">
+          Real-time metrics tracking your comprehension, completion, and recall consistency.
+        </p>
+      </motion.div>
 
-        {/* Timeframe Selector */}
-        <div className="flex items-center gap-1 bg-zinc-100 p-1 rounded-xl shrink-0 self-start md:self-auto">
-          {(['week', 'month', 'all'] as const).map((tf) => (
-            <button
-              key={tf}
-              onClick={() => setSelectedTimeframe(tf)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium uppercase tracking-wider transition-all ${
-                selectedTimeframe === tf
-                  ? 'bg-zinc-950 text-white font-semibold shadow-subtle'
-                  : 'text-zinc-600 hover:text-zinc-950'
-              }`}
-            >
-              {tf === 'week' ? 'This Week' : tf === 'month' ? 'This Month' : 'All Time'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {loading ? (
-        <LoadingState message="Calculating retention metrics & cognitive telemetry..." />
-      ) : (
-        <div className="space-y-10">
-          
-          {/* 2. Top Metric Grid (6 High-Impact Telemetry Indicators) */}
-          <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
-            
-            {/* Learning Time */}
-            <Card className="p-5 space-y-2 border-zinc-200/80 bg-white">
-              <div className="flex items-center justify-between text-zinc-500 font-mono text-[10px]">
-                <span>Focus Time</span>
-                <Clock className="h-3.5 w-3.5 text-zinc-400" />
-              </div>
-              <div className="text-2xl font-extrabold text-zinc-950 font-mono">{stats.total_time_spent_hours}h</div>
-              <div className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
-                <ArrowUpRight className="h-3 w-3" /> +2.4h vs last week
-              </div>
-            </Card>
-
-            {/* Recall Score */}
-            <Card className="p-5 space-y-2 border-zinc-200/80 bg-white">
-              <div className="flex items-center justify-between text-zinc-500 font-mono text-[10px]">
-                <span>Recall Score</span>
-                <Brain className="h-3.5 w-3.5 text-zinc-400" />
-              </div>
-              <div className="text-2xl font-extrabold text-zinc-950 font-mono">94%</div>
-              <div className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
-                <ArrowUpRight className="h-3 w-3" /> +5% Active Recall
-              </div>
-            </Card>
-
-            {/* Quiz Accuracy */}
-            <Card className="p-5 space-y-2 border-zinc-200/80 bg-white">
-              <div className="flex items-center justify-between text-zinc-500 font-mono text-[10px]">
-                <span>Quiz Accuracy</span>
-                <Award className="h-3.5 w-3.5 text-zinc-400" />
-              </div>
-              <div className="text-2xl font-extrabold text-zinc-950 font-mono">{stats.average_quiz_score}%</div>
-              <div className="text-[10px] text-zinc-500 font-mono">18 Chapter Quizzes</div>
-            </Card>
-
-            {/* Completion Rate */}
-            <Card className="p-5 space-y-2 border-zinc-200/80 bg-white">
-              <div className="flex items-center justify-between text-zinc-500 font-mono text-[10px]">
-                <span>Completion</span>
-                <Target className="h-3.5 w-3.5 text-zinc-400" />
-              </div>
-              <div className="text-2xl font-extrabold text-zinc-950 font-mono">78%</div>
-              <div className="text-[10px] text-zinc-500 font-mono">Across 3 Courses</div>
-            </Card>
-
-            {/* Knowledge Growth */}
-            <Card className="p-5 space-y-2 border-zinc-200/80 bg-white">
-              <div className="flex items-center justify-between text-zinc-500 font-mono text-[10px]">
-                <span>Concepts Mastered</span>
-                <Sparkles className="h-3.5 w-3.5 text-zinc-400" />
-              </div>
-              <div className="text-2xl font-extrabold text-zinc-950 font-mono">+42</div>
-              <div className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
-                <ArrowUpRight className="h-3 w-3" /> 5 New this week
-              </div>
-            </Card>
-
-            {/* Daily Streak */}
-            <Card className="p-5 space-y-2 border-zinc-950 bg-zinc-950 text-white shadow-modal">
-              <div className="flex items-center justify-between text-zinc-400 font-mono text-[10px]">
-                <span>Daily Streak</span>
-                <Flame className="h-3.5 w-3.5 text-amber-400" />
-              </div>
-              <div className="text-2xl font-extrabold text-white font-mono">{stats.current_streak_days} Days</div>
-              <div className="text-[10px] text-amber-400 font-semibold uppercase tracking-wider">
-                🔥 Active Streak
-              </div>
-            </Card>
-
-          </div>
-
-          {/* 3. Middle Grid: Weekly Activity Chart + AI Retention Insights */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* Weekly Study Velocity Chart (2 Columns) */}
-            <Card className="lg:col-span-2 p-6 sm:p-8 space-y-6 bg-white">
-              <div className="flex items-center justify-between border-b border-zinc-100 pb-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <BarChart2 className="h-4 w-4 text-zinc-950" />
-                    <h3 className="text-lg font-extrabold text-zinc-950">Weekly Study Velocity</h3>
-                  </div>
-                  <p className="text-xs text-zinc-500 font-normal">Daily focus hours compared against 2.0h/day benchmark goal.</p>
-                </div>
-
-                <Badge variant="outline" className="font-mono text-[10px]">
-                  Avg 2.5h / day
-                </Badge>
-              </div>
-
-              {/* Minimal Bar Visualization */}
-              <div className="space-y-6 pt-2">
-                <div className="grid grid-cols-7 gap-3 items-end h-48 pt-6 pb-2 border-b border-zinc-100 px-2">
-                  {weeklyActivity.map((act) => {
-                    const heightPercent = (act.hours / maxHours) * 100
-                    return (
-                      <div key={act.day} className="flex flex-col items-center gap-2 h-full justify-end group">
-                        <span className="text-[10px] font-mono text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity">
-                          {act.hours}h
-                        </span>
-                        <div className="w-full bg-zinc-100 rounded-xl overflow-hidden h-full flex items-end">
-                          <div
-                            style={{ height: `${heightPercent}%` }}
-                            className={`w-full rounded-t-xl transition-all duration-300 ${
-                              act.completed ? 'bg-zinc-950 group-hover:bg-zinc-800' : 'bg-zinc-300'
-                            }`}
-                          />
-                        </div>
-                        <span className="text-[11px] font-bold text-zinc-700">{act.day}</span>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                <div className="flex items-center justify-between text-xs text-zinc-500 font-mono pt-1">
-                  <span className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-zinc-950" /> Target Met (≥ 2.0h)
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" /> Below Target
-                  </span>
-                </div>
-              </div>
-            </Card>
-
-            {/* AI Retention Insights Box (1 Column) */}
-            <Card className="p-6 sm:p-8 space-y-5 bg-zinc-50/60 border-zinc-200/80 flex flex-col justify-between">
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 border-b border-zinc-200/80 pb-3">
-                  <Brain className="h-4 w-4 text-zinc-950" />
-                  <h3 className="font-extrabold text-zinc-950 text-base">Gemini Retention Insights</h3>
-                </div>
-
-                <div className="space-y-3">
-                  {/* Focus Recommendation */}
-                  <div className="p-4 rounded-2xl bg-white border border-zinc-200 space-y-1.5 shadow-subtle">
-                    <span className="text-[10px] font-bold text-amber-600 uppercase tracking-wider flex items-center gap-1">
-                      <AlertTriangle className="h-3.5 w-3.5" /> Action Needed: Scaled Dot-Product
-                    </span>
-                    <p className="text-zinc-600 leading-relaxed text-xs">
-                      Quiz accuracy fell to 68% on mathematical proofs. Schedule a 10-minute active recall session today.
-                    </p>
-                  </div>
-
-                  {/* Mastery Peak */}
-                  <div className="p-4 rounded-2xl bg-white border border-zinc-200 space-y-1.5 shadow-subtle">
-                    <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider flex items-center gap-1">
-                      <TrendingUp className="h-3.5 w-3.5" /> Peak Velocity: Self-Attention
-                    </span>
-                    <p className="text-zinc-600 leading-relaxed text-xs">
-                      94% memory retention score recorded over 3 consecutive active recall tests.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-zinc-200/80">
-                <Button className="w-full justify-between font-semibold" size="default">
-                  <span>Start Recommended Review</span>
-                  <Zap className="h-4 w-4" />
-                </Button>
-              </div>
-            </Card>
-
-          </div>
-
-          {/* 4. Concept Retention & Mastery Breakdown Table */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-between border-b border-zinc-200/80 pb-3">
-              <div className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-zinc-950" />
-                <h3 className="text-lg font-extrabold tracking-tight text-zinc-950">Concept Mastery Index</h3>
-              </div>
-              <Badge variant="secondary">5 Concepts Evaluated</Badge>
-            </div>
-
-            <Card className="overflow-hidden border border-zinc-200/80 bg-white">
-              <div className="divide-y divide-zinc-100">
-                {conceptTelemetry.map((item, idx) => (
-                  <div key={idx} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-zinc-50/50 transition-colors">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-zinc-950 text-sm">{item.concept}</span>
-                        <Badge variant="outline" className="text-[10px] font-mono text-zinc-500">
-                          {item.category}
-                        </Badge>
-                      </div>
-                      <p className="text-[11px] text-zinc-500 font-mono">
-                        Recall Score: {item.recallScore}% • Quiz Score: {item.accuracy}%
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between sm:justify-end gap-6 shrink-0">
-                      <div className="w-32 space-y-1 text-right">
-                        <span className={`text-[10px] font-bold uppercase tracking-wider ${
-                          item.status === 'Mastered' ? 'text-emerald-600' : item.status === 'Review Needed' ? 'text-amber-600 font-extrabold' : 'text-zinc-950'
-                        }`}>
-                          {item.status}
-                        </span>
-                        <Progress value={item.recallScore} className="h-1.5" />
-                      </div>
-
-                      <Button variant="ghost" size="sm" className="text-xs text-zinc-600 font-semibold gap-1">
-                        <span>Review</span>
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </section>
-
-        </div>
+      {/* Circular Progress Rings */}
+      {!loading && stats && (
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.05 }}
+          className="bento-card p-8 flex flex-wrap items-center justify-around gap-8 bg-[var(--surface)] border border-[var(--border)]"
+        >
+          <Ring value={stats.total_courses} max={20} color="#FAFAFA" label="Courses" sub="total" />
+          <Ring value={stats.total_lessons_completed} max={100} color="#FF5A3C" label="Lessons" sub="done" />
+          <Ring value={stats.current_streak_days} max={30} color="#8A8A8A" label="Streak" sub="days" />
+          {stats.average_quiz_score !== null && (
+            <Ring value={Math.round(stats.average_quiz_score)} max={100} color="#3FB950" label="Quiz Avg" sub="score" />
+          )}
+        </motion.div>
       )}
 
+      {/* 4 Stat Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {insights.map((item, i) => {
+          const Icon = item.icon
+          return (
+            <motion.div
+              key={item.title}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: 0.1 + i * 0.05 }}
+              className="bento-card p-5 space-y-3 bg-[var(--surface)] border border-[var(--border)] flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between">
+                <span className="mono-label text-[10px] text-[var(--text-faint)]">{item.title}</span>
+                <Icon className="w-4 h-4 text-[var(--text-faint)]" />
+              </div>
+              <div>
+                <div className="font-sans text-3xl font-extrabold text-[var(--text-primary)] mb-1">
+                  {item.value}
+                </div>
+                <p className="font-reading text-xs text-[var(--text-secondary)]">
+                  {item.desc}
+                </p>
+              </div>
+            </motion.div>
+          )
+        })}
+      </div>
+
+      {/* AI Recommendation Banner */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.2 }}
+        className="bento-card p-6 bg-[var(--surface)] border border-[var(--border-strong)] space-y-4"
+      >
+        <div className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
+          <span className="mono-label text-[11px] text-[var(--text-faint)]">RECOMMENDATION</span>
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="font-sans font-bold text-base text-[var(--text-primary)]">
+            AI Learning Coach Advice
+          </h3>
+          {stats ? (
+            <p className="font-reading text-sm text-[var(--text-secondary)] leading-relaxed max-w-2xl">
+              {stats.total_courses === 0
+                ? "You haven't uploaded any documents yet. Upload a PDF in the workspace to launch your first AI course."
+                : stats.total_lessons_completed === 0
+                ? "You have courses in your library but no lessons completed. Select a course to start learning."
+                : stats.average_quiz_score === null
+                ? "Take a quiz after completing each chapter to measure your recall and uncover weak topics."
+                : stats.average_quiz_score < 70
+                ? `Your current quiz average is ${stats.average_quiz_score?.toFixed(0)}%. Focus on practicing chapters with lower scores in the Memory engine.`
+                : `Outstanding work! Your quiz average is ${stats.average_quiz_score?.toFixed(0)}%. Keep up your streak to build long-term mastery.`
+              }
+            </p>
+          ) : (
+            <div className="h-4 skeleton w-2/3 rounded" />
+          )}
+        </div>
+
+        <div className="flex gap-3 pt-2">
+          <Link to="/memory" className="btn-primary btn-primary-sm gap-2">
+            <Award className="w-4 h-4 text-black" />
+            <span>Practice Memory</span>
+          </Link>
+          <Link to="/library" className="btn-outline btn-primary-sm gap-1">
+            <span>View Courses</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </motion.div>
     </div>
   )
 }

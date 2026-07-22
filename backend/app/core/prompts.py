@@ -53,19 +53,59 @@ EXACTLY {target_chapter_count} chapters. 2-3 lessons per chapter."""
         template_id="chapter_lessons_gen",
         version=settings.PROMPT_VERSION,
         purpose="Generate all lessons for a single chapter in one call",
-        system_template="Expert educator. Generate ALL lessons for this chapter as a single JSON array. Return ONLY valid JSON.",
+        system_template="Expert educator. Generate comprehensive, highly detailed lessons for this chapter as a single JSON object with a 'lessons' array. Return ONLY valid JSON.",
         user_template="""Course: {course_title}
 Chapter: {chapter_title}
 Summary: {chapter_summary}
-Lessons: [{lesson_titles_str}]
+Lessons to generate: [{lesson_titles_str}]
 {prev_summary_block}
 {feedback_block}
-Reference: {relevant_text}
+Reference Material: {relevant_text}
 
 Return JSON:
-{{"lessons":[{{"title":"string","content":"300-500 word markdown lesson","key_takeaways":["string"],"examples":["string"],"summary":"2 sentence summary"}}]}}
+{{"lessons":[{{"title":"string","content":"1200-2000 word comprehensive markdown lesson with # Header, ## Overview, 2-4 named subsections with ### Worked Example or ### Case Study, and ## Summary","key_takeaways":["string"],"examples":["string"],"summary":"2-3 sentence summary"}}]}}
+
+REQUIREMENTS FOR EACH LESSON:
+1. Write AT LEAST 1200-2000 words of thorough, highly detailed instructional content per lesson.
+2. Structure content with markdown headings:
+   - # [Lesson Title]
+   - ## Overview & Learning Objectives
+   - ## 2-4 Named Subsections detailing core concepts, mechanics, and deep technical explanation
+   - At least one ### Worked Example or ### Case Study per subsection
+   - ## Summary & Key Insights
+3. Use the Reference Material extensively to ground every concept in accurate facts.
 
 Generate exactly {lesson_count} lessons in order."""
+    ),
+
+    "quiz": PromptTemplate(
+        template_id="quiz_gen",
+        version=settings.PROMPT_VERSION,
+        purpose="Generate content-grounded chapter quiz questions",
+        system_template="Educational assessment creator. Generate quiz questions strictly grounded in the provided lesson text. Return ONLY valid JSON.",
+        user_template="""Chapter: {chapter_title}
+Lesson Content:
+{lesson_contents}
+
+Generate a chapter quiz with 5-8 questions based STRICTLY on the facts, examples, and concepts in the lesson content above.
+Include a mix of multiple choice (mcq), true/false (true_false), and short answer (short_answer) questions.
+
+Return JSON:
+{{"questions":[{{"id":"q1","type":"mcq|true_false|short_answer","question":"string","options":["string"],"correct_answer":"string","explanation":"string"}}]}}"""
+    ),
+
+    "quiz_eval": PromptTemplate(
+        template_id="quiz_eval_gen",
+        version=settings.PROMPT_VERSION,
+        purpose="Evaluate short-answer response conceptual correctness",
+        system_template="Fair and accurate educational evaluator. Evaluate the student's answer against the reference correct answer. Return ONLY valid JSON.",
+        user_template="""Question: {question}
+Reference Correct Answer: {correct_answer}
+Student Answer: {submitted_answer}
+
+Determine if the student's answer is conceptually correct based on the reference answer.
+Return JSON:
+{{"is_correct": true|false, "explanation": "Short 1-2 sentence explanation"}}"""
     ),
 
     "flashcards": PromptTemplate(

@@ -1,13 +1,13 @@
 import apiClient from './client'
-import { AuthResponse, User } from '../types'
+import type { AuthResponse, User } from '../types'
 
-export async function signup(data: { email: string; password: string; name: string }): Promise<AuthResponse> {
-  const response = await apiClient.post<AuthResponse>('/auth/signup', data)
+export async function signup(name: string, email: string, password: string): Promise<AuthResponse> {
+  const response = await apiClient.post<AuthResponse>('/auth/signup', { name, email, password })
   return response.data
 }
 
-export async function login(data: { email: string; password: string }): Promise<AuthResponse> {
-  const response = await apiClient.post<AuthResponse>('/auth/login', data)
+export async function login(email: string, password: string): Promise<AuthResponse> {
+  const response = await apiClient.post<AuthResponse>('/auth/login', { email, password })
   return response.data
 }
 

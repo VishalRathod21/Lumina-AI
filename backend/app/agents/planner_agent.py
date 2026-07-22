@@ -18,21 +18,21 @@ def planner_node(state: CourseGenState) -> Dict[str, Any]:
     words = doc_text.split()
     word_count = len(words)
 
-    if word_count < 3000:
+    if word_count < 1000:
+        doc_complexity = "simple"
+        target_chapter_count = 2
+    elif word_count < 3000:
         doc_complexity = "simple"
         target_chapter_count = 3
-    elif word_count < 8000:
-        doc_complexity = "simple"
+    elif word_count < 7000:
+        doc_complexity = "moderate"
         target_chapter_count = 4
     elif word_count < 15000:
         doc_complexity = "moderate"
         target_chapter_count = 6
-    elif word_count < 30000:
-        doc_complexity = "moderate"
-        target_chapter_count = 8
     else:
         doc_complexity = "complex"
-        target_chapter_count = 10
+        target_chapter_count = 8
 
     logger.info(
         f"Planner Decision (Heuristic): '{filename}' ({word_count} words) -> "

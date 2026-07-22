@@ -1,12 +1,14 @@
 import logging
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.core.config import settings
+from app.core.limiter import limiter
 from app.models.user import User
 from app.models.document import Document
 from app.models.course import Course, Chapter
@@ -19,7 +21,9 @@ router = APIRouter()
 
 
 @router.post("/generate/{document_id}", response_model=CourseResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(lambda: settings.LLM_RATE_LIMIT)
 async def generate_course_from_document(
+    request: Request,
     document_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -52,14 +56,14 @@ async def generate_course_from_document(
         logger.error(f"Course generation failed due to LLM error: {str(llm_err)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"LLM Generation Error: {str(llm_err)}"
+            detail="An error occurred while generating course content. Please try again."
         )
     except Exception as exc:
         await db.rollback()
         logger.exception(f"Course generation failed unexpectedly: {str(exc)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Course generation failed: {str(exc)}"
+            detail="An unexpected server error occurred during course generation."
         )
 
 
